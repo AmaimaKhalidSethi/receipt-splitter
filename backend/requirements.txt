@@ -1,0 +1,6 @@
+# Runtime dependencies. Exact pins; each version was >= 14 days old when chosen (2026-11-16).
+fastapi==0.162.0
+uvicorn==0.54.0
+pydantic==2.14.2
+pydantic-settings==2.16.2
+starlette==1.10.0  # transitive of FastAPI, pinned for reproducible builds
