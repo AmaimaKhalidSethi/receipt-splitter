@@ -6,4 +6,5 @@ pydantic-settings==2.16.2
 psycopg==3.3.6
 psycopg-binary==3.3.6
 psycopg-pool==3.3.3
+pillow==13.0.0
 starlette==1.10.0  # transitive of FastAPI, pinned for reproducible builds
