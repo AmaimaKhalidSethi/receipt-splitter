@@ -32,6 +32,7 @@ jobs:
     env:
       TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
       REQUIRE_DB: "1"  # DB tests must run in CI, never skip silently
+      REQUIRE_TESSERACT: "1"
     defaults:
       run:
         working-directory: backend
@@ -42,6 +43,8 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+        working-directory: .
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
