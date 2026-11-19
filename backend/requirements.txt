@@ -7,4 +7,7 @@ psycopg==3.3.6
 psycopg-binary==3.3.6
 psycopg-pool==3.3.3
 pillow==13.0.0
+python-multipart==0.0.33
+pyjwt==2.15.1
+cryptography==50.0.2
 starlette==1.10.0  # transitive of FastAPI, pinned for reproducible builds

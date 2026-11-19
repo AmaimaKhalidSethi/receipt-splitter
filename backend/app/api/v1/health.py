@@ -3,10 +3,10 @@
 Deliberately reveals only status and version: no environment, hostnames or dependency details.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.core.config import Settings, get_settings
+from app.api.deps import SettingsDep
 
 router = APIRouter(tags=["health"])
 
@@ -17,5 +17,5 @@ class HealthResponse(BaseModel):
 
 
 @router.get("/health", response_model=HealthResponse)
-def health(settings: Settings = Depends(get_settings)) -> HealthResponse:  # noqa: B008
+def health(settings: SettingsDep) -> HealthResponse:
     return HealthResponse(status="ok", version=settings.app_version)

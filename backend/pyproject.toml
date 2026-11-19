@@ -12,7 +12,9 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "E501", "S608"]  # asserts; long SQL literals; f-string table names are test constants
+"app/repositories/*" = ["E501"]  # long SQL string literals
+"scripts/*" = ["E501"]
+"tests/*" = ["S101", "S105", "S106", "E501", "S608"]  # asserts; long SQL literals; f-string table names are test constants
 
 [tool.mypy]
 python_version = "3.12"
