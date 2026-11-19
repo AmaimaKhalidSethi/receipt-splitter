@@ -19,7 +19,12 @@ def test_docs_available_in_development() -> None:
 
 
 def test_docs_and_openapi_disabled_in_production() -> None:
-    client = make_client(environment="production")
+    client = make_client(
+        environment="production",
+        database_url="postgresql://u:p@localhost/db",
+        supabase_url="https://x.supabase.co",
+        cors_allow_origins=["https://app.example.com"],
+    )
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
 
