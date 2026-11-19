@@ -31,5 +31,7 @@ if __name__ == "__main__":
             start = time.monotonic()
             result = run_pipeline(img, engine, timeout_s=120)
             times.append(time.monotonic() - start)
-        print(f"{name:40} median {statistics.median(times):6.2f}s  "
-              f"conf {result.ocr_confidence:5.1f}  total={result.draft.total}")
+        print(
+            f"{name:40} median {statistics.median(times):6.2f}s  "
+            f"conf {result.ocr_confidence:5.1f}  total={result.draft.total}"
+        )
