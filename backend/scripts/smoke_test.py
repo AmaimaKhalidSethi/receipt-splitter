@@ -90,6 +90,8 @@ def main() -> None:
     )
     st, _ = call("GET", f"{base}/receipts")
     check(st == 401, "protected endpoint rejects missing token", st)
+    st, body = call("GET", f"{base}/health/ready")
+    check(st == 200, "readiness: database reachable", body)
     st, body = call(
         "POST",
         f"{base}/splits/calculate",
@@ -127,12 +129,17 @@ def main() -> None:
         )
         check(st == 202, "upload accepted (202)", body)
         job = body["data"]["job_id"]
+        ocr_start = time.time()
         for _ in range(120):
             st, body = call("GET", f"{base}/receipts/jobs/{job}", tok)
             if body["data"]["status"] in {"done", "failed"}:
                 break
             time.sleep(1)
-        check(body["data"]["status"] == "done", "OCR job finished", body)
+        check(
+            body["data"]["status"] == "done",
+            f"OCR job finished in {time.time() - ocr_start:.1f}s (real OCR latency on this host)",
+            body,
+        )
         draft = body["data"]["draft"]
         check(
             draft["total"] == "2157.60",

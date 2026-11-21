@@ -4,11 +4,12 @@ Nothing secret has a default value: secrets only ever come from the environment,
 refuses to start if required settings are missing (fail fast beats failing on the first request).
 """
 
+import json
 from functools import lru_cache
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 MAX_UPLOAD_BYTES_DEFAULT = 5 * 1024 * 1024  # 5 MB application-level limit (see ADR 001)
 
@@ -18,8 +19,13 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "production"] = "development"
     app_version: str = "0.1.0"
-    # JSON list in the environment, e.g. CORS_ALLOW_ORIGINS=["https://my-app.vercel.app"]
-    cors_allow_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    # Either a JSON list or a comma-separated list, e.g.
+    #   CORS_ALLOW_ORIGINS=["https://a.vercel.app","https://b.example.com"]
+    #   CORS_ALLOW_ORIGINS=https://a.vercel.app,https://b.example.com
+    # Origins are matched EXACTLY: no trailing slash, no wildcard.
+    cors_allow_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"]
+    )
 
     # --- uploads -------------------------------------------------------------------------
     max_upload_bytes: int = Field(MAX_UPLOAD_BYTES_DEFAULT, gt=0)
@@ -46,7 +52,26 @@ class Settings(BaseSettings):
     # X-Forwarded-For. 0 = ignore the header (it is spoofable when no proxy sets it).
     trusted_proxy_hops: int = Field(0, ge=0, le=3)
 
+    @field_validator("cors_allow_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            text = value.strip()
+            return (
+                json.loads(text)
+                if text.startswith("[")
+                else [o.strip() for o in text.split(",") if o.strip()]
+            )
+        return value
+
     @field_validator("cors_allow_origins")
+    @classmethod
+    def _clean_origins(cls, origins: list[str]) -> list[str]:
+        if any(o.endswith("/") for o in origins):
+            msg = "CORS origins must not end with '/' (browsers send no trailing slash)"
+            raise ValueError(msg)
+        return cls._no_wildcard_origins(origins)
+
     @classmethod
     def _no_wildcard_origins(cls, origins: list[str]) -> list[str]:
         if "*" in origins:
