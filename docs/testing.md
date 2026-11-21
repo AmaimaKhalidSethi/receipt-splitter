@@ -13,7 +13,7 @@ Everything below was executed in the build sandbox unless marked **needs deploym
 | Frontend | money utils, CSV injection, API client, review form, full wizard journey, auth gating, dashboard states, a11y roles | 73 | nothing (jsdom) |
 | Smoke (real stack) | `scripts/smoke_test.py`: real uvicorn + PostgreSQL + Tesseract + JWT | 1 run | all, or **a deployed URL** |
 
-Backend: **335 tests, 96% line coverage** (CI floor 92%). Frontend: 73 tests.
+Backend: **352 tests, 96% line coverage** (CI floor 92%). Frontend: 73 tests.
 
 ## Running
 ```bash
