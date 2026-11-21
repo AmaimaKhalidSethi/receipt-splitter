@@ -49,7 +49,7 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy app tests
-      - run: pytest -q -W error
+      - run: pytest -q -W error --cov=app --cov-fail-under=92
 
   frontend:
     runs-on: ubuntu-latest

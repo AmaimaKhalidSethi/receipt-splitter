@@ -11,6 +11,7 @@ from app.services.financial_engine import (
     InvariantViolation,
     ReceiptTotalError,
     RemainderAllocation,
+    SplitResult,
     compute_total_minor,
     get_policy,
     split_equally,
@@ -125,3 +126,47 @@ class TestComputeTotal:
 
     def test_duplicate_items_are_summed_not_deduplicated(self) -> None:
         assert compute_total_minor([500, 500, 500], 0, 0, 0) == 1500
+
+
+class TestSplitResultSafetyNet:
+    """SplitResult re-verifies its own arithmetic, so even a buggy caller cannot build a result that
+    creates or destroys money. These branches are unreachable via split_equally; test them directly."""
+
+    GOOD = {
+        "total_minor": 100400,
+        "participant_count": 3,
+        "base_share_minor": 33466,
+        "remainder_minor": 2,
+        "shares_minor": (33466, 33466, 33466),
+        "giveaway_minor": 2,
+        "policy": "giveaway_box",
+    }
+
+    def test_a_consistent_result_is_accepted(self) -> None:
+        assert SplitResult(**self.GOOD).giveaway_minor == 2  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("total_minor", 100401),  # total != base*n + remainder
+            ("remainder_minor", 3),  # remainder not < n (and breaks Euclid)
+            ("shares_minor", (33466, 33466)),  # wrong number of shares
+            ("shares_minor", (33465, 33466, 33467)),  # a share below the base share
+            ("giveaway_minor", 3),  # shares + giveaway != total
+        ],
+    )
+    def test_inconsistent_results_are_rejected(self, field: str, value: object) -> None:
+        with pytest.raises(InvariantViolation):
+            SplitResult(**{**self.GOOD, field: value})  # type: ignore[arg-type]
+
+    def test_remainder_out_of_range_is_rejected_even_when_euclid_holds(self) -> None:
+        with pytest.raises(InvariantViolation, match="remainder"):
+            SplitResult(
+                total_minor=11,
+                participant_count=3,
+                base_share_minor=2,
+                remainder_minor=5,
+                shares_minor=(2, 2, 2),
+                giveaway_minor=5,
+                policy="giveaway_box",
+            )
