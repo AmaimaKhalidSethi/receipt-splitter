@@ -1,136 +1,111 @@
 # Receipt Splitter & Giveaway Box
 
-Upload a receipt, extract it with OCR, split the total among participants, and route every leftover
-minor currency unit into a transparent **Giveaway Box** ledger.
+Upload a receipt, read it with OCR, check what was found, and split the total among participants. Whatever cannot be divided evenly
+goes into a transparent **Giveaway Box** ledger, so no paisa disappears into rounding.
 
-> **Status: Phase 1 of 9 (development environment).** The repository currently contains a working
-> FastAPI backend skeleton and a Vite/React frontend skeleton that talks to it. The financial engine,
-> OCR, database, auth and the real UI are **not built yet**. See [Roadmap](#roadmap).
+> **Status: release candidate `v1.0.0-rc.1`.** All nine build phases are implemented and verified **locally** (352 backend + 73 frontend
+> tests; full stack smoke-tested with real PostgreSQL and Tesseract). It has **not been deployed** to Render/Vercel/Supabase and CI has not yet
+> run on GitHub: do both, then tag `v1.0.0`. See [Known limitations](#known-limitations).
 
 ## Problem
+1,004 PKR among 3 people is 334.666... each. Floating-point rounding loses or invents money. Here all money is **integer minor units**, so
+`total = share x participants + remainder` always holds and the remainder is routed somewhere visible, never lost.
 
-Splitting a bill rarely divides evenly. 1,004 PKR among 3 people is 334.666... each. Rounding in floating
-point loses or invents money. This project does the maths in **integer minor units** (paisa) so that
-`total = share * participants + remainder` always holds, and the remainder goes to the Giveaway Box
-instead of disappearing.
+## Key features
+- Receipt upload (JPEG/PNG/WebP, 5 MB) -> OCR -> **editable draft** -> user confirms -> server recomputes everything
+- Integer-only financial engine with per-currency minor units (PKR/USD enabled; JPY 0-decimal and KWD 3-decimal supported but disabled)
+- Pluggable remainder policies: `giveaway_box` (default) and `round_robin`
+- Giveaway Box dashboard with an append-only transaction history
+- Hostile-input hardening: upload validation (magic bytes, decompression bombs, EXIF stripping), auth/BOLA protection, idempotency, rate limits
+- Honest UX for free-tier hosting: cold-start "waking the server" state, poll-based OCR, clear error states
+- CSV export (spreadsheet-formula-injection safe)
 
-## Architecture (target design, see [ADR 001](docs/adr/001-phase0-architecture-baseline.md))
-
+## Architecture
+```mermaid
+flowchart LR
+  B[React SPA<br/>Vercel] -- "Bearer JWT, uploads direct" --> API
+  B -- auth --> S[(Supabase<br/>Auth + Postgres)]
+  subgraph R[Render free, Docker]
+    API[FastAPI modular monolith] --> OCR[Tesseract]
+  end
+  API -- "atomic SQL functions" --> S
 ```
-Browser (React SPA, Vercel)
-   |  login ---------------------------> Supabase Auth (JWT)
-   |  POST /api/v1/receipts/upload (<= 5 MB, direct to API, CORS-locked)
-   v
-FastAPI (Render, Docker)
-   |-- api/             routers, auth dependency, rate limiting
-   |-- core/            config, security, limits
-   |-- services/
-   |     |-- ocr/               OCREngine interface -> Tesseract adapter
-   |     |-- receipt_parser/    untrusted OCR text -> draft receipt
-   |     '-- financial_engine/  pure integer money maths (no I/O)
-   '-- repositories/  --------------> Supabase Postgres (BIGINT minor units, constraints, RLS)
-```
+Details, sequence diagram, trust boundaries and failure handling: [`docs/architecture.md`](docs/architecture.md). Decisions: [`docs/adr/`](docs/adr/).
 
-Receipt images are processed in memory and **never stored**. OCR output is untrusted: the user must
-confirm it, and the server recomputes the split. The client never supplies authoritative amounts.
+## Technology
+| Layer | Choice |
+|---|---|
+| Frontend | React 19, Vite 8, TypeScript 6.0, Tailwind 4, supabase-js |
+| Backend | Python 3.12, FastAPI, Pydantic 2, psycopg 3 (pool), Pillow, Tesseract |
+| Data | PostgreSQL 16 (Supabase): BIGINT minor units, CHECKs, deferred triggers, RLS |
+| Tests | Pytest + Hypothesis, Vitest + Testing Library; mypy strict, ruff (incl. bandit rules), ESLint |
+| CI/CD | GitHub Actions (SHA-pinned actions), Render Blueprint, Vercel |
 
-## Tech stack
-
-| Layer | Choice | Version |
-|---|---|---|
-| Frontend | React, Vite, TypeScript, Tailwind CSS | 19.3, 8.3, 6.0, 4.3 |
-| Backend | Python, FastAPI, Pydantic | 3.12, 0.162, 2.14 |
-| Tests | Pytest, Vitest + Testing Library | 9.2, 5.1 |
-| Quality | Ruff (incl. security rules), mypy strict, ESLint, typescript-eslint | |
-| CI | GitHub Actions (SHA-pinned actions) | |
-| Planned | Tesseract OCR, Supabase Postgres + Auth, Hypothesis | Phases 2-5 |
-
+Versions are exact-pinned and were at least 14 days old when chosen (one documented dev-only override; see CHANGELOG).
 TypeScript is held at 6.0.3 because typescript-eslint 8 does not yet support TypeScript 7.
 
 ## Project structure
-
 ```
-backend/   FastAPI app (app/api, core, models, schemas, services, repositories) + tests
-frontend/  Vite SPA (src/components, hooks, lib, services, types) + tests
-docs/adr/  Architecture decision records
-.github/   CI workflow
+backend/   app/{api,core,schemas,services/{financial_engine,ocr,receipt_parser},repositories}  migrations/  scripts/  tests/  Dockerfile
+frontend/  src/{components,hooks,lib,pages,services,types,wizard}  tests/  vercel.json
+docs/      architecture, security, api, database, ocr-pipeline, frontend, testing, DEPLOYMENT, breakage-matrix, production-grade, research, adr/
+render.yaml   .github/workflows/{ci,keepalive}.yml
 ```
 
-## Local setup
-
-Requirements: Python 3.12, Node >= 22.22.2.
-
-**Backend** (http://localhost:8000):
-
+## Quick start
+Full instructions (three modes) in [`docs/local-development.md`](docs/local-development.md).
 ```bash
-cd backend
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-cp .env.example .env
-uvicorn app.main:app --reload --port 8000
+cd backend && python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt
+cp .env.example .env && uvicorn app.main:app --reload --port 8000          # http://localhost:8000/docs
+cd frontend && cp .env.example .env.local && npm ci && npm run dev          # http://localhost:5173
 ```
+Saving receipts needs PostgreSQL + a Supabase project (accounts); the home-page calculator works without them.
 
-**Frontend** (http://localhost:5173), in a second terminal:
-
-```bash
-cd frontend
-cp .env.example .env.local
-npm ci
-npm run dev
-```
-
-The page should show "Server online" once the backend is running.
-
-### Environment variables
-
+## Environment variables
 | Variable | Where | Purpose |
 |---|---|---|
-| `ENVIRONMENT` | backend | `development`, `test` or `production` (production disables `/docs`) |
-| `CORS_ALLOW_ORIGINS` | backend | JSON list of allowed origins. `*` is rejected at startup |
-| `MAX_UPLOAD_BYTES` | backend | Application upload cap, default 5 MB |
-| `VITE_API_BASE_URL` | frontend | Backend base URL. Public: never put secrets in `VITE_*` |
-
-Real `.env` files are git-ignored. Only `.env.example` files with placeholders are committed.
+| `ENVIRONMENT` | backend | `development`/`test`/`production` (production refuses to start without DB + Supabase config; hides `/docs`) |
+| `DATABASE_URL`, `DB_POOL_MAX` | backend | Postgres (Supabase transaction pooler in production), small pool |
+| `SUPABASE_URL`, `SUPABASE_JWT_SECRET` | backend | JWT verification (JWKS; secret only for legacy HS256 projects) |
+| `CORS_ALLOW_ORIGINS` | backend | exact origins, comma-separated or JSON; no `*`, no trailing slash |
+| `MAX_UPLOAD_BYTES`, rate-limit and OCR settings | backend | see `backend/app/core/config.py` |
+| `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | frontend | **public** build-time values; never secrets |
 
 ## Testing
-
 ```bash
-# backend (from backend/, venv active)
-ruff check . && ruff format --check . && mypy app tests && pytest -q
-
-# frontend (from frontend/)
-npm run typecheck && npm run lint && npm test && npm run build
+export TEST_DATABASE_ADMIN_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres    # superuser of a LOCAL postgres
+cd backend && ruff check . && ruff format --check . && mypy app tests && pytest -q -W error --cov=app --cov-fail-under=92
+cd ../frontend && npm run typecheck && npm run lint && npm test && npm run build
 ```
+Strategy, mutation checks and known gaps: [`docs/testing.md`](docs/testing.md).
 
-## API (current)
+## API
+Base `/api/v1`; money as decimal strings; `Idempotency-Key` on creating requests. Reference and examples: [`docs/api.md`](docs/api.md).
+`POST /receipts/upload` (202 + job) -> `GET /receipts/jobs/{id}` -> `POST /receipts/confirm` -> `POST /splits/save` -> `GET /giveaway-box`.
 
-| Method | Path | Auth | Response |
-|---|---|---|---|
-| GET | `/api/v1/health` | none | `{"status": "ok", "version": "0.1.0"}` |
+## Security
+Threat table, control placement and insecure-vs-secure examples: [`docs/security.md`](docs/security.md). Highlights: strict upload pipeline,
+local JWT verification with attack tests, owner-scoped queries plus RLS, DB-enforced money invariants, idempotent atomic writes, fixed
+non-echoing errors, production fail-fast config. Several real defects were found by the tests and fixed (listed in `docs/testing.md`).
+Report vulnerabilities per [`SECURITY.md`](SECURITY.md).
 
-## Security (implemented so far)
-
-- CORS uses an explicit origin allow-list; wildcard origins are rejected at startup; credentials are disabled (Bearer tokens, not cookies).
-- Interactive API docs are disabled when `ENVIRONMENT=production`.
-- Dependencies are exact-pinned and were at least 14 days old when chosen (one dev-only override, see CHANGELOG). `npm audit` is part of CI.
-- Secrets are never committed; CI uses no secrets and read-only permissions.
-
-Upload hardening, auth, rate limiting, RLS and the financial invariants arrive in later phases.
+## Deployment
+Vercel + Render + Supabase, all free tiers: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (step by step, checklist), failure analysis in
+[`docs/breakage-matrix.md`](docs/breakage-matrix.md), and what "production-grade" would require in [`docs/production-grade.md`](docs/production-grade.md).
 
 ## Known limitations
+- **Free-tier infrastructure is not production-grade**: Render sleeps after 15 idle minutes (about a minute to wake) and has 0.1 CPU; Supabase Free pauses
+  after a week and has no backups; one instance, no SLA; in-memory rate limiter and OCR queue.
+- **Not yet deployed or CI-verified remotely.** Docker image not built in the build sandbox; several platform facts are marked unverified.
+- **OCR was tested on synthetic receipts only.** Real thermal-paper photos will be worse; the review step and warnings exist for that reason.
+  Tesseract latency on 0.1 CPU is unmeasured: run `scripts/smoke_test.py` after deploying.
+- English/Latin-digit receipts; PKR and USD enabled; equal splits only (unequal/item-based splitting is designed for, not built).
+- **No screenshots or real-browser E2E**: no browser was available in the build environment. Capture screenshots locally (run both servers, open
+  http://localhost:5173) and add them under `docs/screenshots/`. Flow tests use Testing Library with a fake server.
 
-- Free-tier hosting is planned: the backend will sleep after 15 idle minutes (about a minute to wake), and Supabase Free pauses after a week of inactivity and has no backups. This is a student deployment, not production-grade infrastructure.
-- Tesseract timing on Render's 0.1 CPU has not been measured yet.
+## Future improvements
+Item-based and unequal splits, multi-currency receipts, receipt history details view, Playwright E2E, real-receipt OCR corpus and accuracy
+benchmarks, vision-API adapter behind `OCREngine`, shared rate limiter/queue (Redis), observability, account deletion flow.
 
-## Roadmap
-
-- [x] Phase 0: research and architecture
-- [x] Phase 1: development environment
-- [ ] Phase 2: financial engine (integer minor units, property-based tests)
-- [ ] Phase 3: database schema, migrations, RLS
-- [ ] Phase 4: OCR pipeline
-- [ ] Phase 5: secure API
-- [ ] Phase 6: frontend
-- [ ] Phase 7: integration and security testing
-- [ ] Phase 8: deployment
-- [ ] Phase 9: portfolio polish (screenshots, final docs)
+## License
+MIT, see [`LICENSE`](LICENSE).
