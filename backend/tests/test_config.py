@@ -27,3 +27,32 @@ def test_origins_parse_from_environment_json(monkeypatch: pytest.MonkeyPatch) ->
         "https://a.example.com",
         "https://b.example.com",
     ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("https://a.example.com", ["https://a.example.com"]),
+        (
+            "https://a.example.com, https://b.example.com",
+            ["https://a.example.com", "https://b.example.com"],
+        ),
+        ('["https://a.example.com"]', ["https://a.example.com"]),
+    ],
+)
+def test_cors_origins_accept_comma_separated_or_json(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", raw)
+    assert Settings(_env_file=None).cors_allow_origins == expected
+
+
+@pytest.mark.parametrize(
+    "raw", ["https://a.example.com/", "*", '["*"]', "https://a.example.com,https://b.example.com/"]
+)
+def test_cors_origin_mistakes_fail_at_startup_with_a_clear_message(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", raw)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

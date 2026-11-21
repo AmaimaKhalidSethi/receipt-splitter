@@ -78,6 +78,11 @@ class Repository:
     def __init__(self, pool: ConnectionPool[psycopg.Connection[Row]]) -> None:
         self._pool = pool
 
+    def ping(self) -> None:
+        """Cheapest possible round trip: proves the pool, the network and the database are alive."""
+        with translate_db_errors(), self._pool.connection() as conn:
+            conn.execute("select 1")
+
     # ------------------------------------------------------------------ receipts
     def create_receipt(
         self,

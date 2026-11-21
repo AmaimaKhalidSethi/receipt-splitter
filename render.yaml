@@ -1,0 +1,25 @@
+# Render Blueprint (https://render.com/docs/blueprint-spec). Free web service, Docker runtime.
+# Secrets use `sync: false`: Render prompts for them in the dashboard; nothing secret lives in git.
+services:
+  - type: web
+    name: receipt-splitter-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free                      # free tier: 512 MB RAM, sleeps after 15 idle minutes (~1 min cold start)
+    # region: frankfurt             # pick the region closest to your Supabase project
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production           # refuses to start without DATABASE_URL / SUPABASE_URL
+      - key: DATABASE_URL
+        sync: false                 # Supabase TRANSACTION pooler URL (port 6543), see docs/DEPLOYMENT.md
+      - key: SUPABASE_URL
+        sync: false                 # https://<project-ref>.supabase.co
+      - key: CORS_ALLOW_ORIGINS
+        sync: false                 # e.g. https://your-app.vercel.app (comma-separated or JSON list; https only; no trailing slash)
+      - key: DB_POOL_MAX
+        value: "4"
+      - key: TRUSTED_PROXY_HOPS
+        value: "0"                  # keep 0 until you have verified how many proxies sit in front (docs/DEPLOYMENT.md)

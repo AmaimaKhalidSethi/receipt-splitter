@@ -161,3 +161,28 @@ def test_secrets_are_masked_in_repr() -> None:
         and "topsecret" not in repr(s)
         and "SuperSecret" not in str(s.model_dump())
     )
+
+
+def test_readiness_checks_the_database(make_client: Callable[..., Any], db_url: str) -> None:
+    with make_client(db_url) as c:
+        r = c.get(f"{API}/health/ready")
+    assert r.status_code == 200 and r.json() == {"status": "ok", "version": "0.1.0"}
+
+
+def test_readiness_fails_with_503_when_the_database_is_unreachable(
+    make_client: Callable[..., Any],
+) -> None:
+    with make_client("postgresql://nobody:x@127.0.0.1:1/none") as c:
+        assert c.get(f"{API}/health").status_code == 200  # liveness unaffected
+        r = c.get(f"{API}/health/ready")
+    assert r.status_code == 503 and r.json()["error"]["code"] == "db_unavailable"
+
+
+def test_readiness_without_a_configured_database_is_503(make_client: Callable[..., Any]) -> None:
+    with make_client() as c:
+        assert c.get(f"{API}/health/ready").status_code == 503
+
+
+def test_readiness_is_rate_limited(make_client: Callable[..., Any], db_url: str) -> None:
+    with make_client(db_url, rate_limit_calc_per_min=2) as c:
+        assert [c.get(f"{API}/health/ready").status_code for _ in range(3)] == [200, 200, 429]
