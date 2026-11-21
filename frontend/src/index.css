@@ -1,10 +1,44 @@
 @import "tailwindcss";
 
+/* Graphite surfaces, warm off-white text, and ONE deliberate accent: brass, reserved for the
+   Giveaway Box (the leftover change). Teal confirms, rose errors. No gradients, no glow. */
+@theme {
+  --color-ink: #121317;
+  --color-graphite: #1a1c22;
+  --color-panel: #23262f;
+  --color-line: #2e323d;
+  --color-fg: #ece9e1;
+  --color-muted: #9b9ba6;
+  --color-brass: #d4a24c;
+  --color-brass-dim: #8a6b2e;
+  --color-teal: #6bb8a8;
+  --color-rose: #e07a7a;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
 :root {
   color-scheme: dark;
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  @apply bg-ink font-sans text-fg antialiased;
+}
+
+/* Money is always set in tabular figures so columns of amounts line up. */
+.money {
+  font-variant-numeric: tabular-nums;
+  @apply font-mono;
+}
+
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-brass;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
