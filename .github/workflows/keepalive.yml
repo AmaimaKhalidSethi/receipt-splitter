@@ -1,0 +1,25 @@
+# Pings the API every 3 days: wakes the sleeping Render instance and runs `select 1` so a free
+# Supabase project sees activity. Set the repository VARIABLE API_URL (Settings > Variables),
+# e.g. https://receipt-splitter-api.onrender.com. Without it this job does nothing.
+# Caveat: GitHub disables scheduled workflows in repositories with 60 days of no activity, and whether
+# API traffic counts as "activity" for Supabase's pause timer is UNVERIFIED: check the dashboard.
+name: Keep-alive
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping readiness endpoint
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then echo "API_URL not set; skipping"; exit 0; fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 "$API_URL/api/v1/health/ready"
