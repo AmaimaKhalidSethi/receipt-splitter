@@ -2,6 +2,27 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/); versions follow semantic versioning.
 
+## [1.0.0-rc.2] - 2026-11-23
+
+Automated security audit (see `docs/audit-2026-11-23.md`). Backend tests 352 -> 413.
+
+### Security
+- **Fixed ReDoS in the receipt parser** (high): the amount regex backtracked cubically on attacker-controlled OCR text (400 digits = 5 s,
+  800 digits > 15 s, 4,000 digits effectively a hang of the single OCR worker). Amounts are now extracted by a linear backward scan, input is
+  capped (200 chars/line, 400 lines), and a differential test (45,000 random strings) pins behaviour to the original regex semantics.
+- **Fixed secret leakage in startup errors** (high in production): pydantic echoed the whole input dict (DB password, JWT secret) in validation
+  errors; now `hide_input_in_errors=True`. `SUPABASE_JWT_SECRET` must be at least 32 characters.
+- **Anonymous uploads no longer force body parsing**: `RequireBearerMiddleware` returns 401 before reading the multipart body.
+- **Frontend CSP**: removed `style-src 'unsafe-inline'` (the source has no inline styles; a test guards this).
+- Smoke-test script validates the URL scheme before `urlopen`; false-positive bandit finding annotated.
+
+### Fixed
+- Uppercase `RS` is now recognised as PKR; `Rs.1,200.00` / `RS12.50` (no space after the prefix) are parsed correctly.
+
+### Changed
+- Patch updates (all at least 14 days old): fastapi 0.162.2, pydantic 2.14.3, psycopg 3.3.8, hypothesis 6.170.15, ruff 0.17.4,
+  supabase-js 2.119.0, tailwindcss and @tailwindcss/vite 4.3.5, vite 8.3.6.
+
 ## [1.0.0-rc.1] - 2026-11-17
 
 First complete build. Verified locally; not yet deployed or run on GitHub Actions.

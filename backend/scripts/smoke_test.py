@@ -50,15 +50,19 @@ def call(
     ctype: str | None = None,
     extra: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
+    if not url.startswith(
+        ("http://", "https://")
+    ):  # never let file:// or custom schemes reach urlopen
+        raise ValueError("only http(s) URLs are allowed")
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     headers = {"Accept": "application/json", **(extra or {})}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if data is not None:
         headers["Content-Type"] = ctype or "application/json"
-    req = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310 - http(s) only, see main()
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310  # nosec B310 - scheme validated above
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310  # nosec B310
             return resp.status, json.loads(resp.read() or b"{}")
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")

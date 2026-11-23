@@ -264,3 +264,20 @@ def test_error_responses_never_echo_internals(api: TestClient, headers: dict[str
     r = api.post(URL, files=upload_files(b"\x89PNG\r\n\x1a\nNOTREAL"), headers=headers)
     text = r.text
     assert "Traceback" not in text and "PIL" not in text and "NOTREAL" not in text
+
+
+def test_anonymous_chunked_upload_is_rejected_without_consuming_the_body(api: TestClient) -> None:
+    """Server must answer 401 right after the headers, not after receiving the whole upload."""
+    consumed = 0
+    head = b'--b\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n'
+
+    def chunks() -> Iterator[bytes]:
+        nonlocal consumed
+        yield head
+        for _ in range(60):
+            consumed += 1
+            yield b"x" * 65_536
+
+    r = api.post(URL, content=chunks(), headers={"content-type": "multipart/form-data; boundary=b"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
+    assert consumed < 60  # the client was not made to push the whole 3.9 MB first

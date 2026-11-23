@@ -10,7 +10,7 @@ that stops it and the test that proves it. Test names refer to `backend/tests/`.
 | HTTPS, HSTS | Render + Vercel terminate TLS | `Strict-Transport-Security` header | | |
 | Request body size | (platform limit, not relied on) | `BodySizeLimitMiddleware`: Content-Length check **and** streaming byte count, before multipart parsing | `read_bounded` re-checks the 5 MB file limit | |
 | Upload content | | | `validate_image` (see below) | |
-| Rate limiting | edge/CDN limiter if multi-instance | | `SlidingWindowLimiter` dependencies (per user / per IP) | |
+| Rate limiting | edge/CDN limiter if multi-instance | `RequireBearerMiddleware` (no body read for anonymous uploads) | `SlidingWindowLimiter` dependencies (per user / per IP) | |
 | OCR concurrency, queue | | | `OcrJobService`: 1 worker, global + per-user pending caps, deadline | |
 | Auth | | | `JwtVerifier` + `current_user_id` dependency | RLS (defence in depth) |
 | Authorization (BOLA) | | | every query scoped by JWT `sub`; foreign ids look like missing ones | composite FKs, functions check ownership |
@@ -47,6 +47,9 @@ size middleware remembers that it tripped and rewrites the response to the corre
 | Duplicate/replayed requests | required `Idempotency-Key`; DB replay + advisory lock | idempotency and concurrency tests |
 | Lost updates on the Giveaway Box | `SELECT ... FOR UPDATE` + append-only ledger | `test_concurrent_deposits_never_lose_money` |
 | Weak OCR output used as money | draft is advisory; confirm re-parses strictly and recomputes the total | `test_full_journey...`, parser tests |
+| ReDoS via attacker-controlled OCR text | amount extraction is a linear backward scan; lines > 200 chars dropped; at most 400 lines parsed | `tests/ocr/test_parser_redos.py` (timing, linearity, 45k-example differential test) |
+| Secrets in startup logs | `hide_input_in_errors=True`; JWT secret minimum length 32; messages never include values | `TestSecretsNeverLeakFromStartupErrors` |
+| Anonymous clients forcing body parsing | `RequireBearerMiddleware` rejects uploads without a Bearer token before the body is read | `tests/test_early_auth.py`, `test_anonymous_chunked_upload_is_rejected_without_consuming_the_body` |
 | Supply chain | exact pins >= 14 days old, `npm audit` in CI, SHA-pinned actions | CI |
 
 ## Insecure vs secure (from this codebase's design)
@@ -81,3 +84,7 @@ image = validate_image(read_bounded(file.file, 5 * 1024 * 1024), file.filename, 
 - [x] Rate limits per user/IP; honest about being per-process
 - [ ] Not done / out of scope for the free tier: WAF, distributed rate limiting, audit-log shipping, virus scanning
       (images are decoded and re-encoded, never stored or executed), formal penetration test.
+
+
+## Audit log
+`docs/audit-2026-11-23.md` records the automated audit (findings, fixes, what was deliberately not fixed).

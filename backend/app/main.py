@@ -20,7 +20,11 @@ from app.api.v1 import giveaway, health, receipts, splits
 from app.core.auth import JwtVerifier, TokenVerifier
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, error_body, install_error_handlers
-from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.core.middleware import (
+    BodySizeLimitMiddleware,
+    RequireBearerMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.core.ratelimit import SlidingWindowLimiter
 from app.repositories.postgres import Repository, make_pool
 from app.services.financial_engine import (
@@ -126,6 +130,9 @@ def create_app(
         )
 
     # Last added = outermost. CORS must wrap everything so even 413/429 errors carry CORS headers.
+    # Order (outermost first): CORS, security headers, body size, auth presence, app.
+    # Size runs before the auth check so oversize bodies get 413 even without credentials.
+    app.add_middleware(RequireBearerMiddleware, paths=frozenset({UPLOAD_PATH}))
     app.add_middleware(BodySizeLimitMiddleware, limit_for_path=limit_for_path)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(

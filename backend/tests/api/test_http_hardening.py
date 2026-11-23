@@ -154,11 +154,11 @@ def test_secrets_are_masked_in_repr() -> None:
     s = Settings(
         _env_file=None,
         database_url="postgresql://user:SuperSecret@h/d",
-        supabase_jwt_secret="topsecret",
+        supabase_jwt_secret="topsecret-" + "x" * 30,
     )
     assert (
         "SuperSecret" not in repr(s)
-        and "topsecret" not in repr(s)
+        and "topsecret-" not in repr(s)
         and "SuperSecret" not in str(s.model_dump())
     )
 

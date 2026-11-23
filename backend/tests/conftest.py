@@ -26,6 +26,11 @@ settings.load_profile("default")
 ADMIN_URL = os.environ.get("TEST_DATABASE_ADMIN_URL")
 
 
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"  # the ASGI middleware tests run on asyncio only
+
+
 @pytest.fixture(scope="session")
 def db_url() -> Iterator[str]:
     if not ADMIN_URL:

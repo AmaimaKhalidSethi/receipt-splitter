@@ -1,4 +1,8 @@
-# Release notes: v1.0.0-rc.1
+# Release notes: v1.0.0-rc.2 (supersedes rc.1)
+
+rc.2 is rc.1 plus the automated security audit (`docs/audit-2026-11-23.md`): a ReDoS fix in the OCR parser, secret-leak and
+anonymous-upload hardening, a stricter frontend CSP, and dependency patch updates.
+
 
 **Why a release candidate:** the release checklist requires the remote repository to be up to date, CI to pass on GitHub, README instructions
 to work, and deployment instructions to be accurate. Everything possible was verified locally; the rest needs your accounts.
@@ -15,7 +19,7 @@ RLS and least-privilege grants, DB-enforced money invariants, concurrency-safe l
 | Suite | Result |
 |---|---|
 | Backend: ruff, ruff format, mypy strict | clean |
-| Backend: pytest (financial engine, OCR, DB, API, contract) | **352 passed**, coverage 95.8% (floor 92%), real PostgreSQL 16 and Tesseract 5.3.4 |
+| Backend: pytest (financial engine, OCR, DB, API, contract) | **413 passed**, coverage 96.1% (floor 92%), real PostgreSQL 16 and Tesseract 5.3.4 |
 | Frontend: tsc, ESLint | clean |
 | Frontend: Vitest | **73 passed** |
 | Frontend: production build | success, JS 135 KB gzipped, no secrets in bundle |

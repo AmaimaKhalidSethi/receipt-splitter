@@ -19,13 +19,17 @@ LOW_CONFIDENCE = 70.0
 # Characters OCR commonly confuses with digits, only repaired inside tokens that already look
 # like prices (has a real digit and a decimal separator).
 _DIGIT_FIX = str.maketrans({"O": "0", "o": "0", "I": "1", "l": "1", "|": "1", "S": "5", "B": "8"})
-_DIGITISH = r"[0-9OoIl|SB]"
-_AMOUNT_TAIL = re.compile(
-    rf"(?P<neg>[-(]\s*)?(?:(?:rs\.?|pkr|usd|eur|[$€₨])\s*)?"
-    rf"(?P<tok>{_DIGITISH}*[0-9]{_DIGITISH}*(?:,{_DIGITISH}{{3}})*(?:[.,]{_DIGITISH}{{1,2}})?)"
-    rf"\)?\s*[A-Za-z]{{0,2}}\s*$",
-    re.IGNORECASE,
-)
+# ReDoS note: the first version used a regex with adjacent, overlapping quantifiers
+# (X*[0-9]X*(,XXX)*) which backtracks cubically: a 400-character digit run cost 5 s and 800
+# characters exceeded 15 s. A single-class regex was still quadratic. The amount at the END of a
+# line is now extracted by scanning backwards from the end (strictly linear); structural validity
+# (digit groups, decimals, a real digit) is checked afterwards by _norm_amount(). Input is also
+# capped (MAX_LINES / MAX_LINE_CHARS) as a second, independent defence.
+_TOKEN_CHARS = frozenset("0123456789OoIl|SB,.")
+_CURRENCY_PREFIX = re.compile(r"(?:(?i:rs\.?|pkr|usd|eur)\s*|[$€₨]\s*)$")
+_PREFIX_WINDOW = 16
+MAX_LINES = 400  # a receipt has dozens of lines; more is noise or an attack
+MAX_LINE_CHARS = 200  # real receipt lines are short; longer lines are junk and are dropped
 
 _SUBTOTAL = re.compile(r"\bsub\s*-?\s*total\b", re.I)
 _DISCOUNT = re.compile(r"\b(discount|promo(?:tion)?|coupon|savings?|rebate)\b", re.I)
@@ -52,7 +56,7 @@ _QTY_PREFIX = re.compile(r"^(\d{1,3})\s*[xX@*]?\s+(?=\D)")
 _CURRENCY_WORDS = {"PKR": "PKR", "USD": "USD", "EUR": "EUR", "JPY": "JPY", "KWD": "KWD"}
 _CURRENCY_PATTERNS = (
     (re.compile(r"\b(PKR|USD|EUR|JPY|KWD)\b"), None),
-    (re.compile(r"(?<![A-Za-z])Rs\.?(?![A-Za-z])|₨"), "PKR"),
+    (re.compile(r"(?<![A-Za-z])[Rr][Ss]\.?(?![A-Za-z])|₨"), "PKR"),
     (re.compile(r"€"), "EUR"),
     (re.compile(r"¥"), "JPY"),
     (re.compile(r"\$"), "USD"),
@@ -76,7 +80,7 @@ def _norm_amount(raw: str, *, allow_integer: bool) -> tuple[Decimal, bool] | Non
     if corrected and not re.search(r"[.,]", raw):
         return None  # never "repair" letters inside a bare integer: too easy to invent a number
     tok = raw.translate(_DIGIT_FIX) if corrected else raw
-    if not re.fullmatch(r"[0-9,.]+", tok):
+    if not re.fullmatch(r"[0-9,.]+", tok) or not re.search(r"[0-9]", tok):
         return None
     if "." in tok:
         whole, _, frac = tok.rpartition(".")
@@ -101,17 +105,81 @@ def _fmt(value: Decimal) -> str:
     return f"{value:.2f}"
 
 
+def _locate(line: str, start: int, pos: int) -> tuple[int, int, bool]:
+    """Given the maximal run of token characters line[start:pos], return
+    (match_start, token_start, negative) after accounting for an optional currency prefix and sign.
+
+    The prefix can OVERLAP the run: in "RS.1,200.00" the S and the dot are also token characters
+    (S is an OCR lookalike for 5). The currency reading must win, exactly as in the leftmost-match
+    regex this replaced; otherwise "RS12.50" would be mis-corrected to 512.50.
+    """
+    tok = start
+    if start and line[start] == "S" and line[start - 1] in "Rr" and start + 1 < pos:
+        tok = start + (2 if line[start + 1] == "." and start + 2 < pos else 1)
+    elif (
+        start >= 2
+        and line[start] == "."
+        and line[start - 1] == "s"
+        and line[start - 2] in "Rr"
+        and start + 1 < pos
+    ):
+        tok = start + 1  # "Rs.1,200.00": the prefix's own dot is also a token character
+    match_start = tok
+    window = max(0, tok - _PREFIX_WINDOW)
+    if m := _CURRENCY_PREFIX.search(line[window:tok]):
+        match_start = window + m.start()
+    k = match_start
+    while k and line[k - 1] == " ":
+        k -= 1
+    negative = bool(k and line[k - 1] in "-(")
+    if negative:
+        match_start = k - 1
+    return match_start, tok, negative
+
+
 def _split_amount(line: str, *, allow_integer: bool) -> tuple[str, Decimal, bool, bool] | None:
-    """Split 'Burger  450.00' into ('Burger', 450.00, negative, digits_corrected)."""
-    m = _AMOUNT_TAIL.search(line)
-    if not m:
+    """Split 'Burger  450.00' into ('Burger', 450.00, negative, digits_corrected). Linear time.
+
+    Shape (right to left): [-(] [currency] TOKEN [)] [spaces] [0-2 flag letters] [spaces]
+    There are at most three ways to peel off flag letters. Each is one backward scan; of the valid
+    ones the match reaching furthest LEFT wins (ties: fewest flag letters), which is exactly the
+    leftmost-greedy behaviour of the regex this replaced (checked by a differential test).
+    """
+    end = len(line)
+    while end and line[end - 1] == " ":
+        end -= 1
+    best: tuple[int, int, int, int, bool] | None = (
+        None  # (match_start, flags, tok_start, tok_end, neg)
+    )
+    for flags in (0, 1, 2):
+        stop = end - flags
+        if stop <= 0:
+            break
+        if flags:
+            tail = line[stop:end]
+            if not (tail.isascii() and tail.isalpha()):
+                break
+        pos = stop
+        while pos and line[pos - 1] == " ":
+            pos -= 1
+        if pos and line[pos - 1] == ")":
+            pos -= 1
+        start = pos
+        while start and line[start - 1] in _TOKEN_CHARS:
+            start -= 1
+        if start == pos:
+            continue
+        match_start, tok_start, negative = _locate(line, start, pos)
+        if best is None or match_start < best[0]:
+            best = (match_start, flags, tok_start, pos, negative)
+    if best is None:
         return None
-    parsed = _norm_amount(m.group("tok"), allow_integer=allow_integer)
+    match_start, _, tok_start, tok_end, negative = best
+    parsed = _norm_amount(line[tok_start:tok_end], allow_integer=allow_integer)
     if parsed is None:
         return None
     value, corrected = parsed
-    head = line[: m.start()].rstrip(" .:-_")
-    return head, value, bool(m.group("neg")), corrected
+    return line[:match_start].rstrip(" .:-_"), value, negative, corrected
 
 
 def _detect_currency(text: str) -> tuple[str | None, list[ParseWarning]]:
@@ -168,8 +236,12 @@ def _detect_date(text: str) -> tuple[date | None, list[ParseWarning]]:
 
 
 def parse_receipt(lines: Sequence[OCRLine]) -> DraftReceipt:  # noqa: C901, PLR0912, PLR0915
-    clean = [OCRLine(re.sub(r"\s+", " ", ln.text).strip(), ln.confidence) for ln in lines]
-    clean = [ln for ln in clean if ln.text]
+    # Bound the work BEFORE any regex runs: OCR text is attacker-controlled (they choose the image).
+    clean = [
+        OCRLine(re.sub(r"\s+", " ", ln.text[:4000]).strip(), ln.confidence)
+        for ln in lines[: MAX_LINES * 2]
+    ]
+    clean = [ln for ln in clean if ln.text and len(ln.text) <= MAX_LINE_CHARS][:MAX_LINES]
     full_text = "\n".join(ln.text for ln in clean)
     warnings: list[ParseWarning] = []
     conf: dict[str, float] = {}
