@@ -33,7 +33,7 @@ def main() -> None:
     }
     print(f"user id : {uid}")
     # S608: uid is a freshly generated UUID printed for copy/paste, never user input
-    print(f"SQL     : insert into auth.users (id, email) values ('{uid}', 'dev@example.test');")  # noqa: S608
+    print(f"SQL     : insert into auth.users (id, email) values ('{uid}', 'dev@example.test');")  # noqa: S608  # nosec B608
     print(f"token   : {jwt.encode(claims, a.secret, algorithm='HS256')}")
 
 
