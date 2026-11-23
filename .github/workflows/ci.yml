@@ -46,6 +46,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
         working-directory: .
       - run: pip install -r requirements-dev.txt
+      - run: pip install pip-audit && pip-audit -r requirements.txt --progress-spinner off  # known-CVE check of runtime deps
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy app tests

@@ -82,6 +82,7 @@ image = validate_image(read_bounded(file.file, 5 * 1024 * 1024), file.filename, 
 - [x] RLS enabled on every public table; browser roles have no write privileges
 - [x] Service-role key and DB credentials only in backend environment variables
 - [x] Rate limits per user/IP; honest about being per-process
+- [x] Dependency CVE scanning in CI (`pip-audit`, `npm audit`)
 - [ ] Not done / out of scope for the free tier: WAF, distributed rate limiting, audit-log shipping, virus scanning
       (images are decoded and re-encoded, never stored or executed), formal penetration test.
 
