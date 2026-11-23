@@ -15,7 +15,11 @@ MAX_UPLOAD_BYTES_DEFAULT = 5 * 1024 * 1024  # 5 MB application-level limit (see 
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # hide_input_in_errors: validation errors must NEVER echo input values. Otherwise a startup
+    # error prints the whole input dict (DB password, JWT secret) to the logs.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     environment: Literal["development", "test", "production"] = "development"
     app_version: str = "0.1.0"
@@ -51,6 +55,14 @@ class Settings(BaseSettings):
     # Number of trusted reverse-proxy hops (Render = 1) used to read the client IP from
     # X-Forwarded-For. 0 = ignore the header (it is spoofable when no proxy sets it).
     trusted_proxy_hops: int = Field(0, ge=0, le=3)
+
+    @field_validator("supabase_jwt_secret")
+    @classmethod
+    def _strong_jwt_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < 32:
+            msg = "SUPABASE_JWT_SECRET must be at least 32 characters"  # never include the value
+            raise ValueError(msg)
+        return value
 
     @field_validator("cors_allow_origins", mode="before")
     @classmethod
