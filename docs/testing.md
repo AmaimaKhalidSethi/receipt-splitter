@@ -5,7 +5,7 @@ Everything below was executed in the build sandbox unless marked **needs deploym
 | Layer | What | Count | Needs |
 |---|---|---|---|
 | Financial engine | unit, boundary, Hypothesis properties (500 examples each, both policies), purity guard, defensive-invariant tests | 85 | nothing |
-| OCR + parser | parser cases (tax-inclusive, multiple totals, digit errors, cropped...), fuzz and round-trip properties, Tesseract adapter, end-to-end synthetic receipts (clean, faded, rotated, blurred, cropped) | 40 | Tesseract binary |
+| OCR + parser | parser cases (tax-inclusive, multiple totals, digit errors, cropped...), fuzz and round-trip properties, ReDoS timing and differential tests, Tesseract adapter, end-to-end synthetic receipts (clean, faded, rotated, blurred, cropped) | 82 | Tesseract binary |
 | Database | migrations (idempotent, checksummed, failure leaves no trace), CHECKs, deferred triggers, append-only, RLS, privileges, idempotency, 8-12 way concurrency, cascade delete | 39 | PostgreSQL 16 |
 | API security | JWT attacks (alg none, HS256 confusion, tampering), upload attacks (spoofing, bombs, truncation, polyglot, EXIF, oversize, chunked), BOLA, mass assignment, SQL injection, XSS, CORS, headers, error envelope | ~120 | PostgreSQL for flows |
 | Resource controls | rate limits (per user, per IP, spoofed XFF), OCR queue caps, one-at-a-time OCR, job expiry, DB outage -> 503, concurrent HTTP requests | 29 | PostgreSQL |
@@ -13,7 +13,7 @@ Everything below was executed in the build sandbox unless marked **needs deploym
 | Frontend | money utils, CSV injection, API client, review form, full wizard journey, auth gating, dashboard states, a11y roles | 73 | nothing (jsdom) |
 | Smoke (real stack) | `scripts/smoke_test.py`: real uvicorn + PostgreSQL + Tesseract + JWT | 1 run | all, or **a deployed URL** |
 
-Backend: **352 tests, 96% line coverage** (CI floor 92%). Frontend: 73 tests.
+Backend: **413 tests, 96% line coverage** (CI floor 92%). Frontend: 73 tests.
 
 ## Running
 ```bash

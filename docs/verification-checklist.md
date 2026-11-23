@@ -13,7 +13,7 @@ cd backend && python3.12 -m venv .venv && source .venv/bin/activate && pip insta
 export TEST_DATABASE_ADMIN_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres     # superuser of a LOCAL postgres
 export REQUIRE_DB=1 REQUIRE_TESSERACT=1                                                       # fail instead of skip
 ruff check . && ruff format --check . && mypy app tests
-pytest -q -W error --cov=app --cov-fail-under=92                                              # expect 352 passed
+pytest -q -W error --cov=app --cov-fail-under=92                                              # expect 413 passed
 
 # 2. frontend
 cd ../frontend && npm ci && npm run typecheck && npm run lint && npm test && npm run build    # expect 73 passed

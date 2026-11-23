@@ -3,7 +3,7 @@
 Upload a receipt, read it with OCR, check what was found, and split the total among participants. Whatever cannot be divided evenly
 goes into a transparent **Giveaway Box** ledger, so no paisa disappears into rounding.
 
-> **Status: release candidate `v1.0.0-rc.1`.** All nine build phases are implemented and verified **locally** (352 backend + 73 frontend
+> **Status: release candidate `v1.0.0-rc.2`.** All nine build phases are implemented and verified **locally** (413 backend + 73 frontend
 > tests; full stack smoke-tested with real PostgreSQL and Tesseract). It has **not been deployed** to Render/Vercel/Supabase and CI has not yet
 > run on GitHub: do both, then tag `v1.0.0`. See [Known limitations](#known-limitations).
 
